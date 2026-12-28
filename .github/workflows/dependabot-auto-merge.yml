@@ -1,0 +1,64 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    # Only what Dependabot itself pushed. A push by anyone else drops the
+    # approval (the ruleset dismisses it), so that waits for a person.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]' &&
+      github.triggering_actor == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # A newer push to the pull request takes over.
+    concurrency:
+      group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      actions: write # start CI on main
+      contents: write # merge
+      pull-requests: write # approve
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+
+      # Major updates wait for a person. So do the actions, which can reach the
+      # repository's secrets, and the Dockerfile, which CI doesn't build.
+      - name: Approve, and merge once the checks pass
+        id: merge
+        if: >-
+          contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.meta.outputs.update-type) &&
+          contains(fromJSON('["go_modules", "npm_and_yarn"]'), steps.meta.outputs.package-ecosystem)
+        run: |
+          gh api "repos/$GH_REPO/pulls/$PR/reviews" -f event=APPROVE -f commit_id="$HEAD_SHA" --silent
+          gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
+
+      # GitHub starts no workflows for a merge made with the workflow's own
+      # token, except when asked to.
+      - name: Run CI on main after the merge
+        if: steps.merge.outcome == 'success'
+        run: |
+          for _ in $(seq 120); do
+            state="$(gh pr view "$PR" --json state,mergedBy -q '.state + " " + ((.mergedBy.is_bot // false) | tostring)')" || state=""
+            case "$state" in
+              "MERGED true") exec gh workflow run ci.yml --ref main ;;
+              MERGED*) echo "merged by a person, whose push runs CI by itself"; exit 0 ;;
+              CLOSED*) echo "closed without a merge"; exit 0 ;;
+            esac
+            sleep 15
+          done
+          echo "::notice::not merged within half an hour: if it merges later, run CI on main by hand"

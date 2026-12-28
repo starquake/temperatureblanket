@@ -29,6 +29,8 @@ make e2e     # the whole app in Chrome and Firefox, with made-up weather
 | `BLANKET_WEATHER_URL` | Open-Meteo | another address for the tests |
 | `BLANKET_COOKIE_SECURE` | `true` | `false` only for plain HTTP on your own computer |
 
+`main` only takes pull requests with one approval and passing checks. Dependabot's minor and patch updates of Go and npm packages approve and merge themselves; the rest waits for a review.
+
 ## Backup
 
 Every night at 03:30 (Dutch time) the app writes a checked copy of the database to `backups/` in its data folder and keeps the last 14. If it was down at that time, it does so when it starts. On zoot, restic copies `/home`, these files included, to external storage at 04:15. The app shows the date of the last copy at the bottom of the page.
