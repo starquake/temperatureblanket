@@ -1,6 +1,8 @@
 # dependabot-auto-merge.yml merges the minor and patch updates by itself.
 # The wait of 7 days gives others time to notice a broken or malicious release;
 # security updates don't wait.
+# Never name a branch just `dependabot`: Git then can't hold Dependabot's own
+# branches, `dependabot/...`, and every update fails.
 version: 2
 updates:
   - package-ecosystem: gomod
