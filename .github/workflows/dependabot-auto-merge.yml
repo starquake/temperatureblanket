@@ -15,7 +15,7 @@ jobs:
       github.actor == 'dependabot[bot]' &&
       github.triggering_actor == 'dependabot[bot]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 80
     # A newer push to the pull request takes over.
     concurrency:
       group: dependabot-auto-merge-${{ github.event.pull_request.number }}
@@ -23,7 +23,7 @@ jobs:
     permissions:
       actions: write # start CI on main
       contents: write # merge
-      pull-requests: write # approve
+      pull-requests: write # approve, comment
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -37,7 +37,7 @@ jobs:
           github-token: ${{ github.token }}
 
       # Major updates wait for a person. So do the actions, which can reach the
-      # repository's secrets, and the Dockerfile, which CI doesn't build.
+      # repository's secrets, and the base images, which the whole app is built with.
       - name: Approve, and merge once the checks pass
         id: merge
         if: >-
@@ -47,18 +47,14 @@ jobs:
           gh api "repos/$GH_REPO/pulls/$PR/reviews" -f event=APPROVE -f commit_id="$HEAD_SHA" --silent
           gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
 
-      # GitHub starts no workflows for a merge made with the workflow's own
-      # token, except when asked to.
-      - name: Run CI on main after the merge
+      # main's copy, not the pull request's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.merge.outcome == 'success'
-        run: |
-          for _ in $(seq 120); do
-            state="$(gh pr view "$PR" --json state,mergedBy -q '.state + " " + ((.mergedBy.is_bot // false) | tostring)')" || state=""
-            case "$state" in
-              "MERGED true") exec gh workflow run ci.yml --ref main ;;
-              MERGED*) echo "merged by a person, whose push runs CI by itself"; exit 0 ;;
-              CLOSED*) echo "closed without a merge"; exit 0 ;;
-            esac
-            sleep 15
-          done
-          echo "::notice::not merged within half an hour: if it merges later, run CI on main by hand"
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Deploy after the merge, and say so if that fails
+        if: steps.merge.outcome == 'success'
+        run: .github/scripts/after-merge.sh "$PR"
+        env:
+          OWNER: ${{ github.repository_owner }}
