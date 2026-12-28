@@ -9,6 +9,8 @@
 #
 #   deploy-ssh.sh place      (make deploy-place)
 #     Asks for the coordinates to get the weather for, and stores them there.
+#   deploy-ssh.sh archive
+#     Writes what deploy sends to standard output, for the image check in CI.
 #
 # SSH_HOST and SSH_USER choose another server or user.
 set -euo pipefail
@@ -20,6 +22,12 @@ die() {
 }
 
 cd "$(dirname "$0")/.."
+
+# What a deploy sends: everything the image and deploy.sh need.
+archive() {
+  git archive --format=tar.gz HEAD Dockerfile .dockerignore go.mod go.sum cmd internal client deploy
+}
+
 target="${SSH_USER:-temperatureblanket}@${SSH_HOST:-zoot.linuxeverywhere.link}"
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30)
 
@@ -59,7 +67,7 @@ case "${1:-}" in
     [[ -z "$(git status --porcelain)" ]] || echo "note: uncommitted changes are not deployed." >&2
     echo "Sending commit $(git rev-parse --short HEAD) to $target."
     # shellcheck disable=SC2016 # the server's shell expands these
-    git archive --format=tar.gz HEAD Dockerfile .dockerignore go.mod go.sum cmd internal client deploy |
+    archive |
       ssh "${ssh_opts[@]}" "$target" '
         set -eu; umask 077
         src="$(mktemp -d "$HOME/.deploy.XXXXXX")"
@@ -67,5 +75,6 @@ case "${1:-}" in
         tar -xzf - -C "$src"
         sh "$src/deploy/deploy.sh" < /dev/null'
     ;;
-  *) die "usage: deploy-ssh.sh deploy|password|place" ;;
+  archive) archive ;;
+  *) die "usage: deploy-ssh.sh deploy|password|place|archive" ;;
 esac

@@ -15,7 +15,7 @@ concurrency:
 permissions:
   contents: read
 
-# The job names are the checks the ruleset "Protect main" requires: renaming one
+# The job names, except deploy, are the checks the ruleset "Protect main" requires: renaming one
 # means changing the ruleset too.
 jobs:
   lint:
@@ -104,7 +104,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build --tag blanket .
+      - name: Build it from only the files a deploy sends
+        run: |
+          mkdir "$RUNNER_TEMP/src"
+          deploy/deploy-ssh.sh archive | tar -xzf - -C "$RUNNER_TEMP/src"
+          docker build --tag blanket "$RUNNER_TEMP/src"
       - name: Start it
         run: |
           hash="$(echo test | docker run --rm -i blanket hash-password)"

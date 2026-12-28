@@ -30,7 +30,7 @@ lint:
 	@golangci-lint version | grep -qF "version $(GOLANGCI_VERSION:v%=%) " || \
 		{ echo "golangci-lint $(GOLANGCI_VERSION) is needed (see GOLANGCI_VERSION in the Makefile)"; exit 1; }
 	golangci-lint run
-	shellcheck deploy/*.sh
+	shellcheck deploy/*.sh .github/scripts/*.sh
 
 fmt:
 	golangci-lint fmt
