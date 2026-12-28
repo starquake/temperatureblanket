@@ -7,6 +7,9 @@
 #     Asks for the name and password of the app's login. Stores the name and the
 #     password's hash there.
 #
+#   deploy-ssh.sh place      (make deploy-place)
+#     Asks for the coordinates to get the weather for, and stores them there.
+#
 # SSH_HOST and SSH_USER choose another server or user.
 set -euo pipefail
 export LC_ALL=C
@@ -40,6 +43,18 @@ case "${1:-}" in
       systemctl --user try-restart temperatureblanket.service 2> /dev/null || true'
     echo "Name and password set on $target."
     ;;
+  place)
+    read -r -p "Latitude, such as 52.10: " latitude
+    read -r -p "Longitude, such as 5.18: " longitude
+    [[ "$latitude" =~ ^-?[0-9]{1,2}(\.[0-9]+)?$ && "$longitude" =~ ^-?[0-9]{1,3}(\.[0-9]+)?$ ]] ||
+      die "those are not degrees; nothing was changed"
+    # Used from the next deploy or restart on.
+    # shellcheck disable=SC2016 # the server's shell expands these
+    printf 'BLANKET_LATITUDE=%s\nBLANKET_LONGITUDE=%s\n' "$latitude" "$longitude" | ssh "${ssh_opts[@]}" "$target" '
+      set -eu; umask 077; conf="$HOME/.config/temperatureblanket"
+      mkdir -p "$conf"; cat > "$conf/place.env.new"; mv "$conf/place.env.new" "$conf/place.env"'
+    echo "Place set on $target, used from the next deploy."
+    ;;
   deploy)
     [[ -z "$(git status --porcelain)" ]] || echo "note: uncommitted changes are not deployed." >&2
     echo "Sending commit $(git rev-parse --short HEAD) to $target."
@@ -52,5 +67,5 @@ case "${1:-}" in
         tar -xzf - -C "$src"
         sh "$src/deploy/deploy.sh" < /dev/null'
     ;;
-  *) die "usage: deploy-ssh.sh deploy|password" ;;
+  *) die "usage: deploy-ssh.sh deploy|password|place" ;;
 esac

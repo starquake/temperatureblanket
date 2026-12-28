@@ -23,6 +23,7 @@ make e2e     # the whole app in Chrome and Firefox, with made-up weather
 | `BLANKET_PASSWORD_HASH` | required | from `blanket hash-password` |
 | `BLANKET_USERNAME` | required | the name to log in with |
 | `BLANKET_YEAR` | `2027` | until it starts, the app shows the year before, to practise with |
+| `BLANKET_LATITUDE`, `BLANKET_LONGITUDE` | required | the place to get the weather for, in degrees |
 | `BLANKET_DATA_DIR` | `data` | database and backups |
 | `BLANKET_ADDR` | `:8080` | |
 | `BLANKET_WEATHER_URL` | Open-Meteo | another address for the tests |
@@ -45,6 +46,7 @@ systemctl --user start temperatureblanket
 The app runs at https://blanket.bananajuice.net, as the user `temperatureblanket` with rootless Podman, on port 8150 behind Caddy. The role `temperatureblanket` in linuxeverywhere-infra makes the user and the site.
 
 ```bash
+make deploy-place      # once: asks for the coordinates to get the weather for
 make deploy-password   # once: asks for the name and password, stores only the hash of the password on zoot
 make deploy            # sends the last commit, builds it on zoot and restarts the app
 ```

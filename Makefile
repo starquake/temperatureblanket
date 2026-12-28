@@ -1,4 +1,4 @@
-.PHONY: build client test test-backend test-frontend lint fmt golangci-version e2e demo deploy deploy-password
+.PHONY: build client test test-backend test-frontend lint fmt golangci-version e2e demo deploy deploy-place deploy-password
 
 build: client
 	CGO_ENABLED=0 go build -o build/blanket ./cmd/blanket
@@ -48,14 +48,18 @@ e2e/node_modules: e2e/package-lock.json
 	cd e2e && npm ci && npx playwright install chromium firefox
 	touch $@
 
-# The app with the days of 2026, on http://localhost:8080. Name: demo, password: demo.
+# The app with the days of 2026 in De Bilt, on http://localhost:8080. Name: demo, password: demo.
 demo: build
+	BLANKET_LATITUDE=52.10 BLANKET_LONGITUDE=5.18 \
 	BLANKET_YEAR=2026 BLANKET_DATA_DIR=data/demo BLANKET_COOKIE_SECURE=false BLANKET_ADDR=127.0.0.1:8080 \
 	BLANKET_USERNAME=demo BLANKET_PASSWORD_HASH="$$(echo demo | build/blanket hash-password)" build/blanket
 
 # To zoot (blanket.bananajuice.net); see README.md.
 deploy:
 	deploy/deploy-ssh.sh deploy
+
+deploy-place:
+	deploy/deploy-ssh.sh place
 
 deploy-password:
 	deploy/deploy-ssh.sh password

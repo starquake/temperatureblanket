@@ -27,6 +27,10 @@ func TestUpdate(t *testing.T) {
 			return
 		}
 
+		if r.FormValue("latitude") != "52.10" || r.FormValue("longitude") != "5.18" {
+			t.Errorf("asked for another place: %s", r.URL.RawQuery)
+		}
+
 		from, _ := time.Parse("2006-01-02", r.FormValue("start_date"))
 		to, _ := time.Parse("2006-01-02", r.FormValue("end_date"))
 		asked = append(asked, r.FormValue("start_date")+"/"+r.FormValue("end_date"))
@@ -49,7 +53,7 @@ func TestUpdate(t *testing.T) {
 	}
 	defer db.Close()
 
-	u := &weather.Updater{Client: &weather.Client{HTTP: srv.Client(), URL: srv.URL}, Store: db, Year: 2027}
+	u := &weather.Updater{Client: &weather.Client{HTTP: srv.Client(), URL: srv.URL, Latitude: "52.10", Longitude: "5.18"}, Store: db, Year: 2027}
 	at := func(day int) time.Time { return time.Date(2027, 1, day, 9, 0, 0, 0, time.UTC) }
 
 	update := func(day int) {

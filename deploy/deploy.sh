@@ -24,6 +24,9 @@ flock -n 9 || die "another deploy is running"
 grep -q '^BLANKET_PASSWORD_HASH=.' "$HOME/.config/temperatureblanket/blanket.env" 2> /dev/null ||
   die "no name and password yet: run 'make deploy-password' first"
 
+grep -q '^BLANKET_LATITUDE=.' "$HOME/.config/temperatureblanket/place.env" 2> /dev/null ||
+  die "no place yet: run 'make deploy-place' first"
+
 QUADLET_UNIT_DIRS="$PWD/deploy" "${QUADLET:-/usr/libexec/podman/quadlet}" -dryrun -user > "$LOG" 2>&1 ||
   { cat "$LOG" >&2; die "this server's Quadlet rejects the unit; nothing was changed"; }
 

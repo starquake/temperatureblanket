@@ -48,6 +48,7 @@ export const test = base.extend<{ app: string }, { hash: string }>({
     const server = spawn(binary, {
       env: {
         BLANKET_DATA_DIR: data, BLANKET_YEAR: "2025", BLANKET_ADDR: address, BLANKET_COOKIE_SECURE: "false",
+        BLANKET_LATITUDE: "52.10", BLANKET_LONGITUDE: "5.18",
         BLANKET_USERNAME: user.name, BLANKET_PASSWORD_HASH: hash,
         BLANKET_WEATHER_URL: `http://127.0.0.1:${(weather.address() as AddressInfo).port}/`,
       },

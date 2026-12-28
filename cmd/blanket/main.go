@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -97,13 +98,23 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 	}
 
 	hash := []byte(os.Getenv("BLANKET_PASSWORD_HASH"))
-	if _, err := bcrypt.Cost(hash); err != nil {
+	if _, err = bcrypt.Cost(hash); err != nil {
 		return fmt.Errorf("BLANKET_PASSWORD_HASH: %w (make one with: blanket hash-password)", err)
 	}
 
 	username := strings.TrimSpace(os.Getenv("BLANKET_USERNAME"))
 	if username == "" {
 		return errors.New("BLANKET_USERNAME is not set")
+	}
+
+	latitude, err := degrees("BLANKET_LATITUDE", 90)
+	if err != nil {
+		return err
+	}
+
+	longitude, err := degrees("BLANKET_LONGITUDE", 180)
+	if err != nil {
+		return err
 	}
 
 	app := &server.Server{
@@ -114,9 +125,11 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 	}
 	srv := &http.Server{Addr: env("BLANKET_ADDR", ":8080"), Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
-	updater := &weather.Updater{
-		Client: &weather.Client{HTTP: &http.Client{Timeout: 30 * time.Second}, URL: env("BLANKET_WEATHER_URL", weather.URL)}, Store: db, Year: year,
+	client := &weather.Client{
+		HTTP: &http.Client{Timeout: 30 * time.Second}, URL: env("BLANKET_WEATHER_URL", weather.URL),
+		Latitude: latitude, Longitude: longitude,
 	}
+	updater := &weather.Updater{Client: client, Store: db, Year: year}
 
 	go func() {
 		for {
@@ -154,6 +167,17 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 	}
 
 	return nil
+}
+
+// degrees reads a coordinate. There is no default: a wrong place would give
+// believable but wrong temperatures.
+func degrees(name string, limit float64) (string, error) {
+	value := strings.TrimSpace(os.Getenv(name))
+	if number, err := strconv.ParseFloat(value, 64); err != nil || !(math.Abs(number) <= limit) {
+		return "", fmt.Errorf("%s: want degrees such as 52.10, not %q", name, value)
+	}
+
+	return value, nil
 }
 
 func hashPassword() error {

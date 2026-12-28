@@ -4,7 +4,6 @@ import { signal } from "@preact/signals";
 // refuses a language that misses one.
 const en = {
   title: "Temperature blanket",
-  place: "De Bilt",
   todo: "To do",
   days: "Days",
   blanket: "Blanket",
@@ -94,7 +93,6 @@ const en = {
 
 const nl: typeof en = {
   title: "Temperatuurdeken",
-  place: "De Bilt",
   todo: "Te doen",
   days: "Dagen",
   blanket: "Deken",

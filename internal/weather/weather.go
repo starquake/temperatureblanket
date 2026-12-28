@@ -1,4 +1,4 @@
-// Package weather gets daily mean temperatures for De Bilt from Open-Meteo.
+// Package weather gets daily mean temperatures from Open-Meteo.
 package weather
 
 import (
@@ -18,8 +18,6 @@ const (
 	// URL is Open-Meteo's archive.
 	URL = "https://archive-api.open-meteo.com/v1/archive"
 
-	latitude, longitude = "52.10", "5.18" // De Bilt
-
 	// settleDays is how long an unticked day still follows corrections.
 	settleDays = 7
 )
@@ -28,12 +26,14 @@ const (
 type Client struct {
 	HTTP *http.Client
 	URL  string
+	// Latitude and Longitude are the blanket's place, in degrees.
+	Latitude, Longitude string
 }
 
 // Means returns the mean temperature per day. Days without one yet are left out.
 func (c *Client) Means(ctx context.Context, from, to time.Time) (map[string]float64, error) {
 	query := url.Values{
-		"latitude": {latitude}, "longitude": {longitude}, "timezone": {"Europe/Amsterdam"},
+		"latitude": {c.Latitude}, "longitude": {c.Longitude}, "timezone": {"Europe/Amsterdam"},
 		"daily":      {"temperature_2m_mean"},
 		"start_date": {from.Format(blanket.DateFormat)}, "end_date": {to.Format(blanket.DateFormat)},
 	}

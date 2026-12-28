@@ -11,6 +11,8 @@ Pull=never
 PublishPort=127.0.0.1:8150:8080
 # BLANKET_USERNAME and BLANKET_PASSWORD_HASH (make deploy-password)
 EnvironmentFile=%h/.config/temperatureblanket/blanket.env
+# BLANKET_LATITUDE and BLANKET_LONGITUDE (make deploy-place)
+EnvironmentFile=%h/.config/temperatureblanket/place.env
 # The image runs as 65532: map it to this user, who owns ~/data.
 UserNS=keep-id:uid=65532,gid=65532
 Volume=%h/data:/data:Z
