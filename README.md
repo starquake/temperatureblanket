@@ -13,7 +13,8 @@ A small web app for a blanket with one row per day of 2027. The yarn follows the
 
 ```bash
 make demo    # the days of 2026 on http://localhost:8080, name and password: demo
-make test
+make test    # unit tests of the backend and the frontend
+make e2e     # the whole app in Chrome and Firefox, with made-up weather
 ```
 
 | Setting | Default | |
@@ -23,6 +24,7 @@ make test
 | `BLANKET_YEAR` | `2027` | until it starts, the app shows the year before, to practise with |
 | `BLANKET_DATA_DIR` | `data` | database and backups |
 | `BLANKET_ADDR` | `:8080` | |
+| `BLANKET_WEATHER_URL` | Open-Meteo | another address for the tests |
 | `BLANKET_COOKIE_SECURE` | `true` | `false` only for plain HTTP on your own computer |
 
 ## Backup

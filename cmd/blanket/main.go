@@ -113,7 +113,7 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 	srv := &http.Server{Addr: env("BLANKET_ADDR", ":8080"), Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	updater := &weather.Updater{
-		Client: &weather.Client{HTTP: &http.Client{Timeout: 30 * time.Second}, URL: weather.URL}, Store: db, Year: year,
+		Client: &weather.Client{HTTP: &http.Client{Timeout: 30 * time.Second}, URL: env("BLANKET_WEATHER_URL", weather.URL)}, Store: db, Year: year,
 	}
 
 	go func() {
