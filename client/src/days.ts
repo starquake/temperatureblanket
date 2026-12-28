@@ -14,6 +14,7 @@ export interface Day {
 
 export interface State {
   start: string;
+  practice: boolean;
   end: string;
   yarns: Yarn[];
   days: Day[];

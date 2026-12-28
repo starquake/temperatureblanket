@@ -61,6 +61,16 @@ func Location() *time.Location {
 	return loc
 }
 
+// YearAt is the year to show at now: the blanket's own year, and the year before
+// it until then, to practise with. A finished blanket stays.
+func YearAt(year int, now time.Time) int {
+	if now.In(Location()).Year() < year {
+		return year - 1
+	}
+
+	return year
+}
+
 // LastReady returns the last day of the year whose mean temperature can be
 // known at now, and false when the year has no such day yet.
 func LastReady(year int, now time.Time) (time.Time, bool) {

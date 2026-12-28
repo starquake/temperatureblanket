@@ -43,6 +43,7 @@ const en = {
   lastBackup: (date: string) => `Last backup: ${date}`,
   noBackup: "No backup yet",
   source: "Weather data by Open-Meteo.com",
+  practice: (year: number) => `Practising with ${year}. On 1 January the ${year + 1} blanket starts, with nothing ticked.`,
   language: "Language",
 };
 
@@ -87,6 +88,7 @@ const nl: typeof en = {
   lastBackup: (date) => `Laatste back-up: ${date}`,
   noBackup: "Nog geen back-up",
   source: "Weergegevens van Open-Meteo.com",
+  practice: (year: number) => `Oefenen met ${year}. Op 1 januari begint de deken van ${year + 1}, zonder vinkjes.`,
   language: "Taal",
 };
 

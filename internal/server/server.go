@@ -33,7 +33,7 @@ const (
 type Server struct {
 	Store        *store.Store
 	Files        fs.FS
-	Year         int
+	Year         int // of the blanket; see blanket.YearAt
 	Username     string
 	PasswordHash []byte
 	// Secure marks the cookie for HTTPS only. Behind Caddy: true.
@@ -56,6 +56,7 @@ type day struct {
 type state struct {
 	Start      string         `json:"start"`
 	End        string         `json:"end"`
+	Practice   bool           `json:"practice"` // the year before the blanket's
 	Yarns      []blanket.Yarn `json:"yarns"`
 	Days       []day          `json:"days"`
 	LastBackup string         `json:"lastBackup"`
@@ -240,8 +241,9 @@ func (s *Server) private(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) getState(w http.ResponseWriter, r *http.Request) {
-	start := blanket.Start(s.Year).Format(blanket.DateFormat)
-	end := blanket.End(s.Year).Format(blanket.DateFormat)
+	year := blanket.YearAt(s.Year, s.Now())
+	start := blanket.Start(year).Format(blanket.DateFormat)
+	end := blanket.End(year).Format(blanket.DateFormat)
 
 	stored, err := s.Store.Days(r.Context(), start, end)
 	if err != nil {
@@ -250,7 +252,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out := state{Start: start, End: end, Yarns: blanket.Yarns, Days: make([]day, 0, len(stored)), LastBackup: s.LastBackup()}
+	out := state{Start: start, End: end, Practice: year != s.Year, Yarns: blanket.Yarns, Days: make([]day, 0, len(stored)), LastBackup: s.LastBackup()}
 	for _, d := range stored {
 		out.Days = append(out.Days, day{d.Date, d.Temp, blanket.Band(d.Temp), d.Done})
 	}

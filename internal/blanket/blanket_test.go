@@ -46,3 +46,23 @@ func TestLastReady(t *testing.T) {
 		}
 	}
 }
+
+func TestYearAt(t *testing.T) {
+	t.Parallel()
+
+	for at, want := range map[string]int{
+		"2026-12-28T12:00:00Z": 2026,
+		"2026-12-31T22:59:59Z": 2026, // 23:59:59 in the Netherlands
+		"2026-12-31T23:00:00Z": 2027, // midnight there
+		"2028-02-01T12:00:00Z": 2027, // the finished blanket stays
+	} {
+		now, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := blanket.YearAt(2027, now); got != want {
+			t.Errorf("YearAt(2027, %s) = %d, want %d", at, got, want)
+		}
+	}
+}

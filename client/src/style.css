@@ -90,3 +90,5 @@ footer { margin-top: 2.5rem; display: grid; gap: .6rem; justify-items: center; c
 .login input { font: inherit; min-height: 3rem; padding: 0 .9rem; margin-bottom: .6rem; width: 100%; border: 1.5px solid var(--line); border-radius: .8rem; background: var(--card); color: inherit; }
 .login .primary { margin-top: .5rem; }
 .stripes { height: 9rem; border-radius: 1.1rem; background-image: var(--stitch), linear-gradient(#301736 12.5%, #882f5c 0 25%, #cf5bb3 0 37.5%, #f584a6 0 50%, #f76662 0 62.5%, #f98b2a 0 75%, #f8b44c 0 87.5%, #f0e49e 0); }
+
+.note { margin: 0 0 1rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .75rem; font-size: .9rem; }

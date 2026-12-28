@@ -82,7 +82,7 @@ func (c *Client) Means(ctx context.Context, from, to time.Time) (map[string]floa
 type Updater struct {
 	Client *Client
 	Store  *store.Store
-	Year   int
+	Year   int // of the blanket; see blanket.YearAt
 
 	refreshed string // the last ready day at the last complete refresh
 }
@@ -90,12 +90,14 @@ type Updater struct {
 // Update fetches missing days, and once a day the recent ones again. It does
 // nothing when everything is in, so it can be called often.
 func (u *Updater) Update(ctx context.Context, now time.Time) error {
-	last, ok := blanket.LastReady(u.Year, now)
+	year := blanket.YearAt(u.Year, now)
+
+	last, ok := blanket.LastReady(year, now)
 	if !ok {
 		return nil
 	}
 
-	start := blanket.Start(u.Year)
+	start := blanket.Start(year)
 
 	days, err := u.Store.Days(ctx, start.Format(blanket.DateFormat), last.Format(blanket.DateFormat))
 	if err != nil {

@@ -20,7 +20,7 @@ make test
 |---|---|---|
 | `BLANKET_PASSWORD_HASH` | required | from `blanket hash-password` |
 | `BLANKET_USERNAME` | required | the name to log in with |
-| `BLANKET_YEAR` | `2027` | |
+| `BLANKET_YEAR` | `2027` | until it starts, the app shows the year before, to practise with |
 | `BLANKET_DATA_DIR` | `data` | database and backups |
 | `BLANKET_ADDR` | `:8080` | |
 | `BLANKET_COOKIE_SECURE` | `true` | `false` only for plain HTTP on your own computer |

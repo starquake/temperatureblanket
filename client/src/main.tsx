@@ -256,6 +256,7 @@ function App() {
         {!s && !failed.value && <p class="center">{t().loading}</p>}
         {s && (
           <>
+            {s.practice && <p class="note">{t().practice(Number(s.start.slice(0, 4)))}</p>}
             {tab === "todo" && <Todo s={s} />}
             {tab === "days" && <Days s={s} />}
             {tab === "blanket" && <Blanket s={s} />}

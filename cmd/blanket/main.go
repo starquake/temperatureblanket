@@ -24,7 +24,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/starquake/temperatureblanket/internal/backup"
-	"github.com/starquake/temperatureblanket/internal/blanket"
 	"github.com/starquake/temperatureblanket/internal/server"
 	"github.com/starquake/temperatureblanket/internal/store"
 	"github.com/starquake/temperatureblanket/internal/weather"
@@ -146,7 +145,7 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 		_ = srv.Shutdown(timeout)
 	}()
 
-	slog.Info("serving", "address", srv.Addr, "from", blanket.Start(year).Format(blanket.DateFormat))
+	slog.Info("serving", "address", srv.Addr, "year", year)
 
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve: %w", err)

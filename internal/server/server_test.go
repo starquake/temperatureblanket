@@ -165,3 +165,48 @@ func TestLoginLimit(t *testing.T) {
 		t.Errorf("after the wait went to %q", got)
 	}
 }
+
+// Until the blanket's year starts, the app shows the year before. Its ticks
+// don't show in the new year.
+func TestPracticeYear(t *testing.T) {
+	t.Parallel()
+
+	a := newApp(t)
+	*a.now = time.Date(2026, 12, 31, 22, 0, 0, 0, time.UTC)
+
+	if got := a.login("knitter", "test wol"); got != "/" {
+		t.Fatalf("login went to %q", got)
+	}
+
+	if code, _, _ := a.do("POST", "/api/ticks", "application/json", `{"dates":["2026-12-31"],"done":true}`); code != http.StatusNoContent && code != http.StatusOK {
+		t.Fatalf("tick: %d", code)
+	}
+
+	type state struct {
+		Start    string
+		Practice bool
+		Days     []struct {
+			Date string
+			Done bool
+		}
+	}
+
+	get := func() (s state) {
+		_, body, _ := a.do("GET", "/api/state", "", "")
+		if err := json.Unmarshal([]byte(body), &s); err != nil {
+			t.Fatal(err)
+		}
+
+		return s
+	}
+
+	if s := get(); s.Start != "2026-01-01" || !s.Practice || len(s.Days) != 1 || !s.Days[0].Done {
+		t.Errorf("in 2026: %+v", s)
+	}
+
+	*a.now = time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC) // midnight in the Netherlands
+
+	if s := get(); s.Start != "2027-01-01" || s.Practice || len(s.Days) != 2 || s.Days[0].Done || s.Days[1].Done {
+		t.Errorf("in 2027: %+v", s)
+	}
+}
