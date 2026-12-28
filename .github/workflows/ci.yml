@@ -42,7 +42,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: make test-backend
+      - run: make test-backend | tee test.log
+        shell: bash # with pipefail, so a failing test fails the job
+      - name: Show the coverage in the run's summary
+        run: |
+          { echo '### Unit test coverage: backend'; echo 'Without what the end-to-end tests cover.'; echo '```'; grep -E 'coverage:|^total' test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
     runs-on: ubuntu-24.04
@@ -54,7 +58,11 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: client/package-lock.json
-      - run: make test-frontend
+      - run: make test-frontend | tee test.log
+        shell: bash # with pipefail, so a failing test fails the job
+      - name: Show the coverage in the run's summary
+        run: |
+          { echo '### Unit test coverage: frontend'; echo 'Without what the end-to-end tests cover.'; echo '```'; sed -n '/^-.*|/,$p' test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   e2e:
     name: e2e (${{ matrix.browser }})

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, expect, type Page } from "@playwright/test";
 
-const binary = join(import.meta.dirname, "../build/blanket");
+const binary = join(import.meta.dirname, "../build/blanket-race");
 // Emperor, 2x Plum, Magenta, 2x Fondant, Shrimp, Clementine, Saffron, Lemon
 const temps = [-2, 1, 2, 5, 9, 9, 13, 17, 21, 25];
 
@@ -64,6 +64,8 @@ export const test = base.extend<{ app: string }, { hash: string }>({
         await once(server, "exit");
       }
       weather.close();
+      // The binary is built with -race: a race it saw fails the test.
+      expect.soft(log).not.toContain("DATA RACE");
       if (info.status !== info.expectedStatus) await info.attach("server log", { body: log });
       rmSync(data, { recursive: true, force: true });
     }

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -209,4 +211,40 @@ func TestPracticeYear(t *testing.T) {
 	if s := get(); s.Start != "2027-01-01" || s.Practice || len(s.Days) != 2 || s.Days[0].Done || s.Days[1].Done {
 		t.Errorf("in 2027: %+v", s)
 	}
+}
+
+// Requests come in at the same time, also while someone else logs in. This test
+// is for the race detector (make test-backend runs with it).
+func TestAtTheSameTime(t *testing.T) {
+	t.Parallel()
+
+	a := newApp(t)
+	if got := a.login("knitter", "test wol"); got != "/" {
+		t.Fatalf("login went to %q", got)
+	}
+
+	var wg sync.WaitGroup
+
+	for i := range 20 {
+		wg.Go(func() {
+			if code, _, _ := a.do("GET", "/api/state", "", ""); code != http.StatusOK {
+				t.Errorf("state: %d", code)
+			}
+		})
+		wg.Go(func() {
+			body := fmt.Sprintf(`{"dates":["2027-01-01"],"done":%t}`, i%2 == 0)
+			if code, _, _ := a.do("POST", "/api/ticks", "application/json", body); code != http.StatusOK {
+				t.Errorf("tick: %d", code)
+			}
+		})
+		wg.Go(func() {
+			from := fmt.Sprintf("10.0.0.%d", i)
+			if code, _, _ := a.do("POST", "/login", "application/x-www-form-urlencoded", "username=x&password=y",
+				"X-Forwarded-For", from); code != http.StatusSeeOther {
+				t.Errorf("login: %d", code)
+			}
+		})
+	}
+
+	wg.Wait()
 }

@@ -13,8 +13,12 @@ client/node_modules: client/package-lock.json
 
 test: test-backend test-frontend
 
+# Both write their coverage to build/coverage: backend.html, frontend/index.html.
 test-backend:
-	go test -race ./...
+	mkdir -p build/coverage
+	go test -race -coverprofile=build/coverage/backend.out ./...
+	go tool cover -html=build/coverage/backend.out -o build/coverage/backend.html
+	@go tool cover -func=build/coverage/backend.out | tail -1
 
 test-frontend: client/node_modules
 	cd client && npx tsc --noEmit && npm test
@@ -34,9 +38,10 @@ fmt:
 golangci-version:
 	@echo $(GOLANGCI_VERSION)
 
-# The whole app in Chrome and Firefox. One of them: make e2e BROWSER=firefox
+# The whole app, built with the race detector, in Chrome and Firefox. One of them: make e2e BROWSER=firefox
 BROWSER ?= chrome firefox
-e2e: build e2e/node_modules
+e2e: client e2e/node_modules
+	go build -race -o build/blanket-race ./cmd/blanket
 	cd e2e && npx tsc --noEmit && npx playwright test $(addprefix --project=,$(BROWSER))
 
 e2e/node_modules: e2e/package-lock.json

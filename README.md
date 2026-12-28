@@ -14,7 +14,7 @@ A small web app for a blanket with one row per day of 2027. The yarn follows the
 ```bash
 make demo    # the days of 2026 on http://localhost:8080, name and password: demo
 make lint    # golangci-lint (.golangci.yml) and shellcheck; make fmt formats
-make test    # unit tests of the backend and the frontend
+make test    # unit tests with coverage (build/coverage), the backend with the race detector
 make e2e     # the whole app in Chrome and Firefox, with made-up weather
 ```
 
