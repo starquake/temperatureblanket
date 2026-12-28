@@ -9,7 +9,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never on main: that could stop a deploy halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -96,3 +97,41 @@ jobs:
           name: playwright-${{ matrix.browser }}
           path: e2e/playwright-report
           retention-days: 7
+
+  # Puts main on zoot, once every check above has passed.
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [lint, backend, frontend, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Holds the deploy key, for main only.
+    environment:
+      name: production
+      url: https://blanket.bananajuice.net
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # So that running an old run again doesn't put an old version back.
+      - name: Check that this is still the newest commit
+        id: newest
+        run: |
+          tip="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved on to $tip, whose own run deploys it"
+          fi
+      - name: Deploy
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          deploy/deploy-ssh.sh deploy
+      - name: Check the site
+        if: steps.newest.outputs.deploy == 'true'
+        run: curl -fsS --retry 5 --retry-all-errors --max-time 10 https://blanket.bananajuice.net/healthz

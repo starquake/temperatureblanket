@@ -53,7 +53,7 @@ make deploy-password   # once: asks for the name and password, stores only the h
 make deploy            # sends the last commit, builds it on zoot and restarts the app
 ```
 
-Run `make deploy` again for a new version. It also picks up the newest base images, so do that now and then for security fixes: nothing rebuilds the app by itself.
+After that, GitHub deploys every merge to `main` once its checks pass (the job `deploy` in `ci.yml`, with its own SSH key in the environment `production`). `make deploy` still works by hand. Each deploy also picks up the newest base images, but nothing rebuilds the app when there are no merges: run the workflow CI on `main` now and then for security fixes.
 
 To look at it on zoot, log in as yourself:
 
