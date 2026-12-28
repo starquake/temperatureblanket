@@ -1,5 +1,5 @@
 # The client is built first and embedded in the Go binary: one process, one file.
-FROM docker.io/library/node:24-alpine AS client
+FROM docker.io/library/node:26-alpine AS client
 WORKDIR /src/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
