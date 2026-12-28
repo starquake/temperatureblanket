@@ -1,8 +1,10 @@
 import { signal } from "@preact/signals";
 import { type ComponentChildren, render } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { cheer, daily, type Mood, today } from "./daily";
 import { type Day, daysBetween, type Group, groups, type State, type Yarn } from "./days";
 import { formatDay, formatMonth, formatTemp, type Language, language, setLanguage, t } from "./i18n";
+import { poses, Renata } from "./renata";
 import "./style.css";
 
 type Tab = "todo" | "days" | "blanket";
@@ -12,6 +14,7 @@ const loggedOut = signal(false);
 const failed = signal(false);
 const busy = signal(false);
 const undo = signal<string[]>([]);
+const cheered = signal(0); // rows ticked off since the page opened: Renata reacts to each
 let undoTimer: number | undefined;
 
 async function call(path: string, body?: unknown): Promise<boolean> {
@@ -43,6 +46,7 @@ async function tick(dates: string[], done: boolean): Promise<void> {
   if (!ok) return;
   clearTimeout(undoTimer);
   undo.value = done ? dates : [];
+  if (done) cheered.value++;
   undoTimer = window.setTimeout(() => (undo.value = []), 6000);
 }
 
@@ -231,6 +235,19 @@ function Blanket({ s }: { s: State }) {
   );
 }
 
+// Renata sits at the bottom of every screen, with one line a day.
+function Company({ s }: { s: State }) {
+  const date = today();
+  const done = s.days.filter((d) => d.done).length;
+  const mood: Mood | undefined = s.days.length === 0 || done === totalDays(s) ? undefined : done < s.days.length ? "waiting" : "caughtUp";
+  return (
+    <div class={`renata ${cheered.value ? "happy" : ""}`}>
+      <Renata pose={daily(poses, date)} />
+      <p class="says">{cheer(t().cheers, date, mood)}</p>
+    </div>
+  );
+}
+
 function App() {
   const [tab, setTab] = useState<Tab>("todo");
 
@@ -266,6 +283,7 @@ function App() {
               <p><a href="https://open-meteo.com/">{t().source}</a></p>
               <form method="post" action="/logout"><button type="submit">{t().logout}</button></form>
             </footer>
+            <Company key={cheered.value} s={s} />
           </>
         )}
       </main>

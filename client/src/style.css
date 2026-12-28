@@ -92,3 +92,37 @@ footer { margin-top: 2.5rem; display: grid; gap: .6rem; justify-items: center; c
 .stripes { height: 9rem; border-radius: 1.1rem; background-image: var(--stitch), linear-gradient(#301736 12.5%, #882f5c 0 25%, #cf5bb3 0 37.5%, #f584a6 0 50%, #f76662 0 62.5%, #f98b2a 0 75%, #f8b44c 0 87.5%, #f0e49e 0); }
 
 .note { margin: 0 0 1rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .75rem; font-size: .9rem; }
+
+/* Renata the cat (renata.tsx), sitting on the bottom of the page. */
+/* The space below keeps the undo toast off her. */
+.renata { display: flex; align-items: flex-end; gap: .5rem; margin: 2rem 0 2.25rem; border-bottom: 1.5px solid var(--line); }
+.renata svg { flex: none; width: 6.5rem; height: 6.5rem; margin-bottom: -.35rem; overflow: visible; fill: none; stroke-linecap: round; --fur: #fff; --edge: #b5a3a8; }
+.renata .fur { fill: var(--fur); stroke: var(--edge); stroke-width: 1.5; }
+.renata .ink { stroke: var(--edge); stroke-width: 1.5; }
+.renata .thin { stroke-width: .8; }
+.renata .ear { fill: #9a7b5c; stroke: var(--edge); stroke-width: 1.5; stroke-linejoin: round; }
+.renata .heart { opacity: 0; }
+.says { margin-bottom: 2rem; padding: .55rem .9rem; background: var(--card); border: 1.5px solid var(--line); border-radius: 1rem 1rem 1rem .2rem; color: var(--ink); font-size: .95rem; text-wrap: balance; }
+@media (prefers-color-scheme: dark) { .renata svg { --fur: #f4ece6; --edge: #8d7a84; } }
+@media (prefers-reduced-motion: no-preference) {
+  .renata .body { transform-origin: 60px 114px; animation: renata-breathe 4.5s ease-in-out infinite; }
+  .renata .head { transform-origin: 60px 56px; animation: renata-nod 4.5s ease-in-out infinite; }
+  .renata .eyes { transform-origin: 60px 39px; animation: renata-blink 6s infinite; }
+  .renata .paw { transform-origin: 74px 82px; animation: renata-bat 2.4s ease-in-out infinite; }
+  .renata .bee { animation: renata-bee 5s ease-in-out infinite; }
+  .renata .tail { transform-box: fill-box; transform-origin: 100% 50%; animation: renata-swish 7s ease-in-out infinite; }
+  .renata.happy .hop { animation: renata-hop .9s ease-out; }
+  .renata.happy .head { animation: renata-tilt .9s ease-in-out; }
+  .renata.happy .eyes { animation: renata-squint .9s; }
+  .renata.happy .heart { transform-origin: 96px 36px; animation: renata-heart 1.3s ease-out; }
+}
+@keyframes renata-breathe { 50% { transform: scale(1.012, 1.025); } }
+@keyframes renata-nod { 50% { transform: translateY(-.8px); } }
+@keyframes renata-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.1); } }
+@keyframes renata-swish { 0%, 60%, 100% { transform: none; } 70% { transform: rotate(5deg); } 85% { transform: rotate(-3deg); } }
+@keyframes renata-hop { 30% { transform: translateY(-7px); } 55% { transform: none; } 75% { transform: translateY(-3px); } }
+@keyframes renata-tilt { 30%, 70% { transform: rotate(-7deg); } }
+@keyframes renata-squint { 15%, 85% { transform: scaleY(.25); } }
+@keyframes renata-heart { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translateY(-22px); } }
+@keyframes renata-bat { 50% { transform: rotate(-9deg); } }
+@keyframes renata-bee { 25% { transform: translate(4px, -6px); } 50% { transform: translate(-4px, -9px); } 75% { transform: translate(-6px, -2px); } }
