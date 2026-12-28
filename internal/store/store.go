@@ -1,0 +1,207 @@
+// Package store keeps the days, the ticks and the logins in SQLite.
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"time"
+
+	_ "modernc.org/sqlite" // database driver
+)
+
+// ErrNoDay means that a day has no temperature yet, so it can't be ticked.
+var ErrNoDay = errors.New("day has no temperature yet")
+
+const schema = `
+CREATE TABLE IF NOT EXISTS days (
+	date    TEXT PRIMARY KEY,
+	temp    REAL NOT NULL,
+	done_at TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS sessions (
+	token_hash TEXT PRIMARY KEY,
+	expires_at INTEGER NOT NULL
+) STRICT;`
+
+// Day is one row of the blanket.
+type Day struct {
+	Date string
+	Temp float64
+	Done bool
+}
+
+// Store is the database.
+type Store struct{ db *sql.DB }
+
+// Open opens the database and creates its tables when they are missing.
+func Open(ctx context.Context, path string) (*Store, error) {
+	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() +
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
+
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		_ = db.Close()
+
+		return nil, fmt.Errorf("create tables: %w", err)
+	}
+
+	return &Store{db}, nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+// Ping tells whether the database answers.
+func (s *Store) Ping(ctx context.Context) error {
+	var n int
+
+	return s.db.QueryRowContext(ctx, `SELECT count(*) FROM days`).Scan(&n)
+}
+
+// Days returns the days from start to end that have a temperature, oldest first.
+func (s *Store) Days(ctx context.Context, start, end string) ([]Day, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT date, temp, done_at IS NOT NULL FROM days WHERE date BETWEEN ? AND ? ORDER BY date`, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("read days: %w", err)
+	}
+	defer rows.Close()
+
+	var days []Day
+
+	for rows.Next() {
+		var d Day
+		if err := rows.Scan(&d.Date, &d.Temp, &d.Done); err != nil {
+			return nil, fmt.Errorf("read day: %w", err)
+		}
+
+		days = append(days, d)
+	}
+
+	return days, rows.Err()
+}
+
+// SaveTemps stores temperatures. A ticked day keeps the temperature it was made
+// with, also when the weather archive corrects it later.
+func (s *Store) SaveTemps(ctx context.Context, temps map[string]float64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after commit
+
+	for date, temp := range temps {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO days (date, temp) VALUES (?, ?)
+			ON CONFLICT (date) DO UPDATE SET temp = excluded.temp WHERE done_at IS NULL`, date, temp); err != nil {
+			return fmt.Errorf("save %s: %w", date, err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+// SetDone ticks or unticks days: all of them, or none when one doesn't exist.
+func (s *Store) SetDone(ctx context.Context, dates []string, done bool, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after commit
+
+	for _, date := range dates {
+		var at any
+		if done {
+			at = now.UTC().Format(time.RFC3339)
+		}
+
+		res, err := tx.ExecContext(ctx,
+			`UPDATE days SET done_at = CASE WHEN ?1 IS NULL THEN NULL ELSE coalesce(done_at, ?1) END WHERE date = ?2`, at, date)
+		if err != nil {
+			return fmt.Errorf("tick %s: %w", date, err)
+		}
+
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return errors.Join(fmt.Errorf("%w: %s", ErrNoDay, date), err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+func hash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// AddSession stores a login and removes expired ones.
+func (s *Store) AddSession(ctx context.Context, token string, now, expires time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.Unix()); err != nil {
+		return fmt.Errorf("clean sessions: %w", err)
+	}
+
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions VALUES (?, ?)`, hash(token), expires.Unix())
+
+	return err
+}
+
+// HasSession tells whether a login is valid.
+func (s *Store) HasSession(ctx context.Context, token string, now time.Time) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE token_hash = ? AND expires_at > ?`,
+		hash(token), now.Unix()).Scan(&n)
+
+	return n > 0, err
+}
+
+// DeleteSession ends a login.
+func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash(token))
+
+	return err
+}
+
+// Snapshot writes a complete, consistent copy of the database to a new file.
+func (s *Store) Snapshot(ctx context.Context, path string) error {
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+		return fmt.Errorf("snapshot: %w", err)
+	}
+
+	return nil
+}
+
+// Check reports whether a database file is intact and holds a blanket.
+func Check(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?mode=ro")
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+	defer db.Close()
+
+	var result string
+	if err := db.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&result); err != nil {
+		return fmt.Errorf("integrity check: %w", err)
+	}
+
+	if result != "ok" {
+		return fmt.Errorf("integrity check: %s", result)
+	}
+
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM days`).Scan(&n); err != nil {
+		return fmt.Errorf("count days: %w", err)
+	}
+
+	return nil
+}

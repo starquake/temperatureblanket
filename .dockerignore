@@ -1,0 +1,8 @@
+*
+!client
+!cmd
+!internal
+!go.mod
+!go.sum
+client/node_modules
+internal/web/dist/*

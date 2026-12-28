@@ -1,0 +1,55 @@
+# Temperature blanket
+
+A small web app for a blanket with one row per day of 2027. The yarn follows the mean temperature of the day: 8 colours in steps of 4 °C. The app shows which rows to make, ticks them off, and draws the blanket so far. English by default, with a Dutch translation.
+
+## How it works
+
+- **Temperatures** come from [Open-Meteo](https://open-meteo.com/). A day appears from 05:00 the next morning. Missed days are fetched later. A ticked row keeps its temperature and colour.
+- **Backend**: Go with SQLite (`cmd/blanket`, `internal/`). The colours and steps are in `internal/blanket`.
+- **Frontend**: Preact and TypeScript (`client/`), embedded in the Go binary. Texts are in `client/src/i18n.ts`: a language with a missing text doesn't compile.
+- **Login**: one name and password, a plain form that the iOS keychain can fill in. After 5 wrong attempts an address waits 15 minutes.
+
+## Develop
+
+```bash
+make demo    # the days of 2026 on http://localhost:8080, name and password: demo
+make test
+```
+
+| Setting | Default | |
+|---|---|---|
+| `BLANKET_PASSWORD_HASH` | required | from `blanket hash-password` |
+| `BLANKET_USERNAME` | required | the name to log in with |
+| `BLANKET_YEAR` | `2027` | |
+| `BLANKET_DATA_DIR` | `data` | database and backups |
+| `BLANKET_ADDR` | `:8080` | |
+| `BLANKET_COOKIE_SECURE` | `true` | `false` only for plain HTTP on your own computer |
+
+## Backup
+
+Every night at 03:30 (Dutch time) the app writes a checked copy of the database to `backups/` in its data folder and keeps the last 14. If it was down at that time, it does so when it starts. On zoot, restic copies `/home`, these files included, to external storage at 04:15. The app shows the date of the last copy at the bottom of the page.
+
+To restore, stop the app, set the database aside, put a copy in its place, and start the app again:
+
+```bash
+systemctl --user stop temperatureblanket
+cd ~/data && mkdir replaced && mv blanket.sqlite* replaced/ && cp backups/blanket-2027-03-01.sqlite blanket.sqlite
+systemctl --user start temperatureblanket
+```
+
+## Install on zoot
+
+The app runs at https://blanket.bananajuice.net, as the user `temperatureblanket` with rootless Podman, on port 8150 behind Caddy. The role `temperatureblanket` in linuxeverywhere-infra makes the user and the site.
+
+```bash
+make deploy-password   # once: asks for the name and password, stores only the hash of the password on zoot
+make deploy            # sends the last commit, builds it on zoot and restarts the app
+```
+
+Run `make deploy` again for a new version. It also picks up the newest base images, so do that now and then for security fixes: nothing rebuilds the app by itself.
+
+To look at it on zoot, log in as yourself:
+
+```bash
+sudo machinectl shell temperatureblanket@ /usr/bin/systemctl --user status temperatureblanket
+```
