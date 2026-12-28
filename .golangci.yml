@@ -1,0 +1,166 @@
+# Aimed at mistakes, not taste: each linter here finds bugs, lost errors, leaks or
+# leftovers. Style is left to the formatters, which `make fmt` applies.
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    # Errors that get lost or compared the wrong way.
+    - errchkjson
+    - errname
+    - errorlint
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - wrapcheck
+    # Things left open, and contexts that don't reach the call they should stop.
+    - bodyclose
+    - containedctx
+    - contextcheck
+    - fatcontext
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    # Code that does something else than it looks like.
+    - asciicheck
+    - bidichk
+    - durationcheck
+    - exhaustive
+    - forcetypeassert
+    - gocritic
+    - makezero
+    - musttag
+    - predeclared
+    - reassign
+    - recvcheck
+    - unqueryvet
+    - wastedassign
+    # Security.
+    - gosec
+    # This project's own rules, below.
+    - forbidigo
+    # Logs: always key and value, with a context where there is one.
+    - sloglint
+    # Leftovers, and code that is more than it needs to be.
+    - dupword
+    - gocognit
+    - godox
+    - misspell
+    - modernize
+    - nakedret
+    - revive
+    - unconvert
+    - unparam
+    - usestdlibvars
+    # Tests that don't test what they seem to.
+    - paralleltest
+    - thelper
+    - tparallel
+    - usetesting
+    # A //nolint must say what it silences and why, and still be needed.
+    - nolintlint
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+      # Closing after reading: what could go wrong has been reported by then.
+      exclude-functions:
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - (*database/sql.DB).Close
+        - (*database/sql.Rows).Close # rows.Err is checked (rowserrcheck)
+        - (*github.com/starquake/temperatureblanket/internal/store.Store).Close
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        # The year, the day that is ready, sessions and backups all depend on the
+        # time, so tests have to be able to set it.
+        - pattern: ^time\.(Now|Since|Until)$
+          msg: take the time as a parameter or from a clock field, so tests can set it
+        - pattern: ^http\.(Get|Post|PostForm|Head|DefaultClient)$
+          msg: it has no timeout; use a client that has one
+        - pattern: ^(fmt\.Print.*|print|println)$
+          msg: use slog
+        - pattern: ^time\.(Local|LoadLocation)$
+          msg: days are counted in the Netherlands; use blanket.Location
+    gocognit:
+      min-complexity: 20
+    gocritic:
+      enabled-tags: [diagnostic]
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # saves bytes, costs a readable order
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: bool-literal-in-expr
+        - name: constant-logical-expr
+        - name: context-as-argument
+        - name: datarace
+        - name: defer
+        - name: early-return
+        - name: error-return
+        - name: identical-branches
+        - name: import-shadowing
+        - name: modifies-parameter
+        - name: modifies-value-receiver
+        - name: range-val-address
+        - name: string-of-int
+        - name: superfluous-else
+        - name: time-equal
+        - name: unconditional-recursion
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: unused-receiver
+        - name: waitgroup-by-value
+    sloglint:
+      no-mixed-args: true
+      kv-only: true
+      context: scope
+      static-msg: true
+      key-naming-case: camel
+
+    wrapcheck:
+      # This project's own packages have wrapped their errors already.
+      ignore-package-globs:
+        - github.com/starquake/temperatureblanket/internal/*
+
+  exclusions:
+    paths:
+      - .claude # other sessions' worktrees
+    rules:
+      # The program itself starts the clock and prints a password's hash.
+      - path: ^cmd/
+        linters: [forbidigo]
+      # The place blanket.Location is made.
+      - path: ^internal/blanket/blanket\.go$
+        linters: [forbidigo]
+        text: time.LoadLocation
+      - path: _test\.go$
+        linters: [forbidigo, gosec, wrapcheck, gocognit]
+      # Tests check one step after another, each with its own err.
+      - path: _test\.go$
+        linters: [govet]
+        text: 'shadow: declaration of "err"'
+
+formatters:
+  enable:
+    - gci
+    - gofumpt
+  settings:
+    gci:
+      sections: [standard, default, localmodule]
+  exclusions:
+    paths:
+      - .claude
+
+issues:
+  # Show everything: the default keeps one finding per line and hides repeats.
+  uniq-by-line: false
+  max-issues-per-linter: 0
+  max-same-issues: 0

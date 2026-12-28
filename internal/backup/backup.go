@@ -57,7 +57,7 @@ func (b *Backup) Run(ctx context.Context, now time.Time) error {
 	if err := os.RemoveAll(tmp); err != nil {
 		return fmt.Errorf("remove old snapshot: %w", err)
 	}
-	defer os.Remove(tmp)
+	defer func() { _ = os.Remove(tmp) }() // gone already when all went well
 
 	if err := b.Store.Snapshot(ctx, tmp); err != nil {
 		return err
@@ -101,7 +101,11 @@ func (b *Backup) Last() string {
 
 func (b *Backup) files() ([]string, error) {
 	files, err := filepath.Glob(filepath.Join(b.Dir, prefix+"????-??-??"+suffix))
+	if err != nil {
+		return nil, fmt.Errorf("list snapshots: %w", err)
+	}
+
 	slices.Sort(files)
 
-	return files, err
+	return files, nil
 }

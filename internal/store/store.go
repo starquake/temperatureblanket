@@ -60,13 +60,23 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	if err := s.db.Close(); err != nil {
+		return fmt.Errorf("close database: %w", err)
+	}
+
+	return nil
+}
 
 // Ping tells whether the database answers.
 func (s *Store) Ping(ctx context.Context) error {
 	var n int
 
-	return s.db.QueryRowContext(ctx, `SELECT count(*) FROM days`).Scan(&n)
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM days`).Scan(&n); err != nil {
+		return fmt.Errorf("ping database: %w", err)
+	}
+
+	return nil
 }
 
 // Days returns the days from start to end that have a temperature, oldest first.
@@ -89,7 +99,11 @@ func (s *Store) Days(ctx context.Context, start, end string) ([]Day, error) {
 		days = append(days, d)
 	}
 
-	return days, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read days: %w", err)
+	}
+
+	return days, nil
 }
 
 // SaveTemps stores temperatures. A ticked day keeps the temperature it was made
@@ -108,7 +122,11 @@ func (s *Store) SaveTemps(ctx context.Context, temps map[string]float64) error {
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	return nil
 }
 
 // SetDone ticks or unticks days: all of them, or none when one doesn't exist.
@@ -136,7 +154,11 @@ func (s *Store) SetDone(ctx context.Context, dates []string, done bool, now time
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	return nil
 }
 
 func hash(token string) string {
@@ -151,9 +173,11 @@ func (s *Store) AddSession(ctx context.Context, token string, now, expires time.
 		return fmt.Errorf("clean sessions: %w", err)
 	}
 
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions VALUES (?, ?)`, hash(token), expires.Unix())
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO sessions VALUES (?, ?)`, hash(token), expires.Unix()); err != nil {
+		return fmt.Errorf("add session: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 // HasSession tells whether a login is valid.
@@ -161,15 +185,20 @@ func (s *Store) HasSession(ctx context.Context, token string, now time.Time) (bo
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE token_hash = ? AND expires_at > ?`,
 		hash(token), now.Unix()).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("find session: %w", err)
+	}
 
-	return n > 0, err
+	return n > 0, nil
 }
 
 // DeleteSession ends a login.
 func (s *Store) DeleteSession(ctx context.Context, token string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash(token))
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash(token)); err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 // Snapshot writes a complete, consistent copy of the database to a new file.

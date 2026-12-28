@@ -37,7 +37,7 @@ func TestUpdate(t *testing.T) {
 			temps = append(temps, temp)
 		}
 
-		fmt.Fprintf(w, `{"daily":{"time":[%s],"temperature_2m_mean":[%s]}}`, strings.Join(days, ","), strings.Join(temps, ","))
+		_, _ = fmt.Fprintf(w, `{"daily":{"time":[%s],"temperature_2m_mean":[%s]}}`, strings.Join(days, ","), strings.Join(temps, ","))
 	}))
 	defer srv.Close()
 

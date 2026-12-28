@@ -26,19 +26,17 @@ type Yarn struct {
 	Min  *float64 `json:"min"` // nil: everything below the next band
 }
 
-func degrees(v float64) *float64 { return &v }
-
 // Yarns are the Stylecraft Special DK shades from cold to warm. The colours
 // were measured from the shop's photos.
 var Yarns = []Yarn{
 	{"Emperor", "1425", "#301736", nil},
-	{"Plum", "1061", "#882f5c", degrees(0)},
-	{"Magenta", "1084", "#cf5bb3", degrees(4)},
-	{"Fondant", "1241", "#f584a6", degrees(8)},
-	{"Shrimp", "1132", "#f76662", degrees(12)},
-	{"Clementine", "1853", "#f98b2a", degrees(16)},
-	{"Saffron", "1081", "#f8b44c", degrees(20)},
-	{"Lemon", "1020", "#f0e49e", degrees(24)},
+	{"Plum", "1061", "#882f5c", new(float64(0))},
+	{"Magenta", "1084", "#cf5bb3", new(float64(4))},
+	{"Fondant", "1241", "#f584a6", new(float64(8))},
+	{"Shrimp", "1132", "#f76662", new(float64(12))},
+	{"Clementine", "1853", "#f98b2a", new(float64(16))},
+	{"Saffron", "1081", "#f8b44c", new(float64(20))},
+	{"Lemon", "1020", "#f0e49e", new(float64(24))},
 }
 
 // Band returns the index in Yarns for a mean temperature. A temperature on a

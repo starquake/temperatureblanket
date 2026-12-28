@@ -37,9 +37,11 @@ const (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	err := run(ctx, os.Args[1:])
 
-	if err := run(ctx, os.Args[1:]); err != nil {
+	stop()
+
+	if err != nil {
 		slog.Error("stopped", "error", err)
 		os.Exit(1)
 	}
@@ -119,13 +121,13 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 	go func() {
 		for {
 			if err := updater.Update(ctx, time.Now()); err != nil {
-				slog.Error("temperatures not updated, trying again later", "error", err)
+				slog.ErrorContext(ctx, "temperatures not updated, trying again later", "error", err)
 			}
 
 			if ran, err := backups.RunIfDue(ctx, time.Now()); err != nil {
-				slog.Error("backup failed, trying again later", "error", err)
+				slog.ErrorContext(ctx, "backup failed, trying again later", "error", err)
 			} else if ran {
-				slog.Info("backup made", "date", backups.Last())
+				slog.InfoContext(ctx, "backup made", "date", backups.Last())
 			}
 
 			select {
@@ -145,7 +147,7 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 		_ = srv.Shutdown(timeout)
 	}()
 
-	slog.Info("serving", "address", srv.Addr, "year", year)
+	slog.InfoContext(ctx, "serving", "address", srv.Addr, "year", year)
 
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve: %w", err)
@@ -156,18 +158,20 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 
 func hashPassword() error {
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if password := strings.TrimRight(line, "\r\n"); password != "" {
-		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-		if err != nil {
-			return fmt.Errorf("hash: %w", err)
-		}
 
-		fmt.Println(string(hash))
-
-		return nil
+	password := strings.TrimRight(line, "\r\n")
+	if password == "" { // a last line without its end is fine, no password isn't
+		return errors.Join(errors.New("no password on stdin"), err)
 	}
 
-	return errors.Join(errors.New("no password on stdin"), err)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hash: %w", err)
+	}
+
+	fmt.Println(string(hash))
+
+	return nil
 }
 
 func health(ctx context.Context) error {
@@ -176,12 +180,12 @@ func health(ctx context.Context) error {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:8080/healthz", nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("health: %w", err)
 	}
 
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("health: %w", err)
 	}
 	defer res.Body.Close()
 

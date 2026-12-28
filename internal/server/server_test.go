@@ -89,8 +89,8 @@ func TestTicking(t *testing.T) {
 
 	a := newApp(t)
 
-	for _, path := range []string{"GET /api/state", "POST /api/ticks"} {
-		method, path, _ := strings.Cut(path, " ")
+	for _, route := range []string{"GET /api/state", "POST /api/ticks"} {
+		method, path, _ := strings.Cut(route, " ")
 		if code, _, _ := a.do(method, path, "application/json", `{"dates":["2027-01-01"],"done":true}`); code != http.StatusUnauthorized {
 			t.Errorf("%s without login: %d", path, code)
 		}
@@ -104,12 +104,13 @@ func TestTicking(t *testing.T) {
 
 	var got struct {
 		Days []struct {
-			Date string
-			Band int
-			Done bool
-		}
-		Yarns      []struct{ Name string }
-		LastBackup string
+			Band int  `json:"band"`
+			Done bool `json:"done"`
+		} `json:"days"`
+		Yarns []struct {
+			Name string `json:"name"`
+		} `json:"yarns"`
+		LastBackup string `json:"lastBackup"`
 	}
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("%d %s: %v", code, body, err)
@@ -183,12 +184,11 @@ func TestPracticeYear(t *testing.T) {
 	}
 
 	type state struct {
-		Start    string
-		Practice bool
+		Start    string `json:"start"`
+		Practice bool   `json:"practice"`
 		Days     []struct {
-			Date string
-			Done bool
-		}
+			Done bool `json:"done"`
+		} `json:"days"`
 	}
 
 	get := func() (s state) {
