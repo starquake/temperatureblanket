@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: make test-frontend | tee test.log
@@ -82,7 +82,7 @@ jobs:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: |
             client/package-lock.json
@@ -98,10 +98,24 @@ jobs:
           path: e2e/playwright-report
           retention-days: 7
 
+  # The image as zoot builds it, so that a new base image can't surprise a deploy.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --tag blanket .
+      - name: Start it
+        run: |
+          hash="$(echo test | docker run --rm -i blanket hash-password)"
+          docker run -d --name app -p 127.0.0.1:8080:8080 -e BLANKET_USERNAME=test -e BLANKET_PASSWORD_HASH="$hash" \
+            -e BLANKET_LATITUDE=52.10 -e BLANKET_LONGITUDE=5.18 -e BLANKET_WEATHER_URL=http://127.0.0.1:9 blanket
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz || { docker logs app; exit 1; }
+
   # Puts main on zoot, once every check above has passed.
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [lint, backend, frontend, e2e]
+    needs: [lint, backend, frontend, e2e, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Holds the deploy key, for main only.
