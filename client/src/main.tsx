@@ -7,7 +7,7 @@ import { formatDay, formatMonth, formatTemp, type Language, language, setLanguag
 import { poses, Renata } from "./renata";
 import "./style.css";
 
-type Tab = "todo" | "days" | "blanket";
+type Tab = "todo" | "days" | "blanket" | "colours";
 
 const state = signal<State | undefined>(undefined);
 const loggedOut = signal(false);
@@ -221,15 +221,24 @@ function Blanket({ s }: { s: State }) {
             style={row && { backgroundColor: yarnOf(s, row.band).hex }} />
         ))}
       </div>
-      <h2 class="list-title">{t().yarn}</h2>
-      <ul class="list">
+    </>
+  );
+}
+
+// Which yarn goes with which temperature, warmest on top like a thermometer.
+function Colours({ s }: { s: State }) {
+  return (
+    <>
+      <h1>{t().colours}</h1>
+      <p class="progress">{t().coloursText}</p>
+      <ul class="list colours">
         {s.yarns.map((yarn, i) => (
           <li key={yarn.code}>
-            <Dot yarn={yarn} />
-            <span class="grow"><b>{yarn.name}</b><small>{yarn.code} · {range(s.yarns, i)}</small></span>
+            <div class="swatch" style={{ backgroundColor: yarn.hex }} />
+            <span class="grow"><b>{range(s.yarns, i)}</b><small>{yarn.name} · {yarn.code}</small></span>
             <span class="temp">{t().rows(s.days.filter((d) => d.band === i).length)}</span>
           </li>
-        ))}
+        )).reverse()}
       </ul>
     </>
   );
@@ -277,6 +286,7 @@ function App() {
             {tab === "todo" && <Todo s={s} />}
             {tab === "days" && <Days s={s} />}
             {tab === "blanket" && <Blanket s={s} />}
+            {tab === "colours" && <Colours s={s} />}
             <footer>
               <Languages />
               <p>{s.lastBackup ? t().lastBackup(formatDay(s.lastBackup)) : t().noBackup}</p>
@@ -293,7 +303,7 @@ function App() {
           <button type="button" onClick={() => tick(undo.value, false)}>{t().undo}</button>
         </div>
       )}
-      <nav>{tabButton("todo")}{tabButton("days")}{tabButton("blanket")}</nav>
+      <nav>{tabButton("todo")}{tabButton("days")}{tabButton("blanket")}{tabButton("colours")}</nav>
     </>
   );
 }

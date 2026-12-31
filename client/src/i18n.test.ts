@@ -1,13 +1,22 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { formatDay, formatMonth, formatTemp, setLanguage, t } from "./i18n";
+import { formatDay, formatMonth, formatTemp, fromBrowser, setLanguage, t } from "./i18n";
 
 // i18n.ts sets the page's title and language as it loads; these tests have no page.
-vi.hoisted(() => vi.stubGlobal("document", { title: "", documentElement: {} }));
+vi.hoisted(() => {
+  vi.stubGlobal("document", { title: "", documentElement: {} });
+  vi.stubGlobal("navigator", { languages: ["en-GB"] });
+});
 
 afterEach(() => setLanguage("en"));
 
-test("starts in English", () => {
+test("starts in the browser's language, or else in English", () => {
   expect(t().todo).toBe("To do");
+  expect(fromBrowser(["nl-NL", "en"])).toBe("nl");
+  expect(fromBrowser(["NL"])).toBe("nl");
+  expect(fromBrowser(["en-GB", "nl"])).toBe("en");
+  expect(fromBrowser(["fr-FR", "nl-BE", "en"])).toBe("nl");
+  expect(fromBrowser(["fr"])).toBe("en");
+  expect(fromBrowser([])).toBe("en");
 });
 
 test("writes days, months and temperatures in the chosen language", () => {
