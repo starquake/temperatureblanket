@@ -1,12 +1,14 @@
 import { signal } from "@preact/signals";
 
-// English is the default language. A translation has the same keys: TypeScript
+// English is the language when the browser asks for none of these. A translation has the same keys: TypeScript
 // refuses a language that misses one.
 const en = {
   title: "Temperature blanket",
   todo: "To do",
   days: "Days",
   blanket: "Blanket",
+  colours: "Colours",
+  coloursText: "The yarn for the mean temperature of a day.",
   username: "Name",
   password: "Password",
   login: "Log in",
@@ -32,7 +34,6 @@ const en = {
   done: "Done",
   notDone: "Not made yet",
   tapRow: "Tap the blanket to see which day a row is.",
-  yarn: "Yarn",
   below: (max: number) => `below ${max}°`,
   between: (min: number, max: number) => `${min} to ${max}°`,
   above: (min: number) => `${min}° and up`,
@@ -96,6 +97,8 @@ const nl: typeof en = {
   todo: "Te doen",
   days: "Dagen",
   blanket: "Deken",
+  colours: "Kleuren",
+  coloursText: "De wol bij de gemiddelde temperatuur van een dag.",
   username: "Naam",
   password: "Wachtwoord",
   login: "Inloggen",
@@ -121,7 +124,6 @@ const nl: typeof en = {
   done: "Af",
   notDone: "Nog niet gemaakt",
   tapRow: "Tik op de deken om te zien welke dag een rij is.",
-  yarn: "Wol",
   below: (max) => `onder ${max}°`,
   between: (min, max) => `${min} tot ${max}°`,
   above: (min) => `${min}° en meer`,
@@ -183,15 +185,23 @@ const languages = { en, nl };
 export type Language = keyof typeof languages;
 const locales: Record<Language, string> = { en: "en-GB", nl: "nl-NL" };
 
-function saved(): Language {
+const known = (code: string | null | undefined): code is Language => code != null && Object.hasOwn(languages, code);
+
+/** The first of the browser's languages, such as nl-BE, that the app speaks. */
+export const fromBrowser = (preferred: readonly string[]): Language =>
+  preferred.map((tag) => tag.toLowerCase().split("-")[0]).find(known) ?? "en";
+
+// The one picked with the buttons, if any.
+function saved(): Language | undefined {
   try {
-    return localStorage.getItem("language") === "nl" ? "nl" : "en";
+    const code = localStorage.getItem("language");
+    return known(code) ? code : undefined;
   } catch {
-    return "en"; // storage can be blocked
+    return undefined; // storage can be blocked
   }
 }
 
-export const language = signal<Language>(saved());
+export const language = signal<Language>(saved() ?? fromBrowser(navigator.languages));
 
 function apply(): void {
   document.documentElement.lang = language.value;

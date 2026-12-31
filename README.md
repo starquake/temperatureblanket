@@ -1,6 +1,6 @@
 # Temperature blanket
 
-A small web app for a blanket with one row per day of 2027. The yarn follows the mean temperature of the day: 8 colours in steps of 4 °C. The app shows which rows to make, ticks them off, and draws the blanket so far. English by default, with a Dutch translation.
+A small web app for a blanket with one row per day of 2027. The yarn follows the mean temperature of the day: 8 colours in steps of 4 °C. The app shows which rows to make, ticks them off, draws the blanket so far, and lists the colour for each temperature. In English and Dutch: it starts in the browser's language, or in English if that is another one.
 
 ## How it works
 

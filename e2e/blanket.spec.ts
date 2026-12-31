@@ -49,11 +49,21 @@ test("ticks and unticks a day in the list", async ({ page, app }) => {
 test("shows which day a row of the blanket is", async ({ page, app }) => {
   await logIn(page, app);
   await page.getByRole("button", { name: "Blanket" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Fondant" })).toContainText("2 rows");
-
   await page.locator(".blanket").click({ position: { x: 100, y: 1 } });
   await expect(page.getByText("1 January")).toBeVisible();
   await expect(page.getByText("Emperor · Not made yet")).toBeVisible();
+});
+
+test("shows the colour for each temperature, warmest first", async ({ page, app }) => {
+  await logIn(page, app);
+  await page.getByRole("button", { name: "Colours" }).click();
+  const colours = page.getByRole("listitem");
+  await expect(colours).toHaveCount(8);
+  await expect(colours.first()).toContainText("24° and up");
+  await expect(colours.first()).toContainText("Lemon");
+  await expect(colours.last()).toContainText("below 0°");
+  await expect(colours.last()).toContainText("Emperor");
+  await expect(colours.filter({ hasText: "Fondant" })).toContainText("2 rows");
 });
 
 test("speaks Dutch when asked, and keeps doing so", async ({ page, app }) => {
@@ -65,10 +75,22 @@ test("speaks Dutch when asked, and keeps doing so", async ({ page, app }) => {
   await expect(page).toHaveTitle("Temperatuurdeken");
 });
 
+test.describe("in a Dutch browser", () => {
+  test.use({ locale: "nl-NL" });
+
+  test("starts in Dutch, until English is picked", async ({ page, app }) => {
+    await page.goto(app);
+    await expect(page.getByRole("button", { name: "Inloggen" })).toBeVisible();
+    await page.getByRole("button", { name: "English" }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+  });
+});
+
 test("Renata keeps company on every screen and cheers for a row", async ({ page, app }) => {
   await logIn(page, app);
   const renata = page.locator(".renata");
-  for (const screen of ["Days", "Blanket", "To do"]) {
+  for (const screen of ["Days", "Blanket", "Colours", "To do"]) {
     await page.getByRole("button", { name: screen }).click();
     await renata.scrollIntoViewIfNeeded();
     await expect(renata.locator("svg")).toBeVisible();
@@ -84,7 +106,7 @@ test("fits a phone without scrolling sideways, and breaks no page rules", async 
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => { if (/content.security.policy/i.test(m.text())) problems.push(m.text()); });
   await logIn(page, app);
-  for (const screen of ["To do", "Days", "Blanket"]) {
+  for (const screen of ["To do", "Days", "Blanket", "Colours"]) {
     await page.getByRole("button", { name: screen }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }

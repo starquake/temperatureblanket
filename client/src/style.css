@@ -54,6 +54,10 @@ button:disabled { opacity: .6; }
 .list li:not(:has(label)), .list label { display: flex; align-items: center; gap: .85rem; padding: .7rem 1rem; }
 .list label { cursor: pointer; }
 .grow { flex: 1; min-width: 0; }
+.list.colours { overflow: hidden; }
+.list.colours li { padding: 0 1rem 0 0; min-height: 4.2rem; }
+.colours .swatch { flex: none; align-self: stretch; width: min(6rem, 20vw); background-image: var(--stitch); }
+.colours b { font-size: 1.15rem; }
 .dot { flex: none; width: 2.1rem; height: 2.1rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .15); }
 .temp { font-variant-numeric: tabular-nums; }
 input[type="checkbox"] { width: 1.7rem; height: 1.7rem; margin: 0; accent-color: var(--accent); }
@@ -69,7 +73,7 @@ input[type="checkbox"] { width: 1.7rem; height: 1.7rem; margin: 0; accent-color:
 .empty p { color: var(--soft); }
 
 nav { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background: var(--card); border-top: 1.5px solid var(--line); padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom)); }
-nav button { flex: 1; max-width: 11rem; border: 0; background: none; color: var(--soft); }
+nav button { flex: 1; max-width: 11rem; padding: 0 .25rem; border: 0; background: none; color: var(--soft); }
 nav button[aria-current] { color: var(--accent); box-shadow: inset 0 -3px var(--accent); border-radius: 0; }
 
 .toast { position: fixed; left: 50%; bottom: calc(4.6rem + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); display: flex; align-items: center; gap: .75rem; padding: .3rem .4rem .3rem 1.1rem; border-radius: 1rem; background: var(--ink); color: var(--paper); z-index: 2; }
