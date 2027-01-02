@@ -25,6 +25,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/starquake/temperatureblanket/internal/backup"
+	"github.com/starquake/temperatureblanket/internal/pictures"
 	"github.com/starquake/temperatureblanket/internal/server"
 	"github.com/starquake/temperatureblanket/internal/store"
 	"github.com/starquake/temperatureblanket/internal/weather"
@@ -88,10 +89,16 @@ func run(ctx context.Context, args []string) error {
 		return backups.Run(ctx, time.Now())
 	}
 
-	return serve(ctx, db, backups)
+	folder, err := pictures.Open(filepath.Join(dir, "pictures"))
+	if err != nil {
+		return err
+	}
+	defer folder.Close()
+
+	return serve(ctx, db, folder, backups)
 }
 
-func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
+func serve(ctx context.Context, db *store.Store, folder *pictures.Folder, backups *backup.Backup) error {
 	year, err := strconv.Atoi(env("BLANKET_YEAR", "2027"))
 	if err != nil {
 		return fmt.Errorf("BLANKET_YEAR: %w", err)
@@ -118,7 +125,7 @@ func serve(ctx context.Context, db *store.Store, backups *backup.Backup) error {
 	}
 
 	app := &server.Server{
-		Store: db, Files: web.Files(), Year: year,
+		Store: db, Pictures: folder, Files: web.Files(), Year: year,
 		Username: username, PasswordHash: hash,
 		Secure: env("BLANKET_COOKIE_SECURE", "true") == "true",
 		Now:    time.Now, LastBackup: backups.Last,

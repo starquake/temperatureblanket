@@ -46,6 +46,44 @@ test("ticks and unticks a day in the list", async ({ page, app }) => {
   await expect(box).not.toBeChecked();
 });
 
+test("adds a picture to a day, replaces it and removes it", async ({ page, app }) => {
+  const photo = "../client/public/icon-512.png";
+  await logIn(page, app);
+  await page.getByRole("button", { name: "Days" }).click();
+  const day = page.getByRole("listitem").filter({ hasText: "Shrimp" });
+  const loaded = () => day.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth);
+
+  // A photo this browser can't read, as HEIC is to Chrome and Firefox.
+  await day.getByLabel("Add a picture").setInputFiles({ name: "photo.heic", mimeType: "image/heic", buffer: Buffer.from("no picture") });
+  await expect(page.getByRole("alert")).toContainText("can't read that picture");
+
+  await day.getByLabel("Add a picture").setInputFiles(photo);
+  await expect(page.getByRole("alert")).toBeHidden();
+  await expect.poll(loaded).toBe(240);
+  await expect(day.getByRole("checkbox")).not.toBeChecked();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Days" }).click();
+  await day.getByRole("button", { name: "Open the picture" }).click();
+  const view = page.getByRole("dialog");
+  const big = view.getByRole("img");
+  await expect.poll(() => big.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512);
+
+  await expect(view.getByRole("heading")).toBeFocused();
+
+  const before = await big.getAttribute("src");
+  await view.getByLabel("Replace").setInputFiles(photo);
+  await expect(big).not.toHaveAttribute("src", before!);
+  await view.getByRole("button", { name: "Close" }).click();
+  await expect(view).toBeHidden();
+
+  page.on("dialog", (question) => question.accept());
+  await day.getByRole("button", { name: "Open the picture" }).click();
+  await view.getByRole("button", { name: "Remove" }).click();
+  await expect(view).toBeHidden();
+  await expect(day.getByLabel("Add a picture")).toBeAttached();
+});
+
 test("shows which day a row of the blanket is", async ({ page, app }) => {
   await logIn(page, app);
   await page.getByRole("button", { name: "Blanket" }).click();

@@ -70,6 +70,7 @@ linters:
         - (*database/sql.DB).Close
         - (*database/sql.Rows).Close # rows.Err is checked (rowserrcheck)
         - (*github.com/starquake/temperatureblanket/internal/store.Store).Close
+        - (*github.com/starquake/temperatureblanket/internal/pictures.Folder).Close
     exhaustive:
       default-signifies-exhaustive: true
     forbidigo:

@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite" // database driver
 )
 
-// ErrNoDay means that a day has no temperature yet, so it can't be ticked.
+// ErrNoDay means that a day has no temperature yet, so it isn't a row.
 var ErrNoDay = errors.New("day has no temperature yet")
 
 const schema = `
@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS days (
 	date    TEXT PRIMARY KEY,
 	temp    REAL NOT NULL,
 	done_at TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS pictures (
+	date TEXT PRIMARY KEY,
+	name TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS sessions (
 	token_hash TEXT PRIMARY KEY,
@@ -33,6 +37,8 @@ type Day struct {
 	Date string
 	Temp float64
 	Done bool
+	// Picture is the name of its picture (package pictures), or "".
+	Picture string
 }
 
 // Store is the database.
@@ -82,7 +88,8 @@ func (s *Store) Ping(ctx context.Context) error {
 // Days returns the days from start to end that have a temperature, oldest first.
 func (s *Store) Days(ctx context.Context, start, end string) ([]Day, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT date, temp, done_at IS NOT NULL FROM days WHERE date BETWEEN ? AND ? ORDER BY date`, start, end)
+		`SELECT date, temp, done_at IS NOT NULL, coalesce(name, '') FROM days LEFT JOIN pictures USING (date)
+			WHERE date BETWEEN ? AND ? ORDER BY date`, start, end)
 	if err != nil {
 		return nil, fmt.Errorf("read days: %w", err)
 	}
@@ -92,7 +99,7 @@ func (s *Store) Days(ctx context.Context, start, end string) ([]Day, error) {
 
 	for rows.Next() {
 		var d Day
-		if err := rows.Scan(&d.Date, &d.Temp, &d.Done); err != nil {
+		if err := rows.Scan(&d.Date, &d.Temp, &d.Done, &d.Picture); err != nil {
 			return nil, fmt.Errorf("read day: %w", err)
 		}
 
@@ -159,6 +166,45 @@ func (s *Store) SetDone(ctx context.Context, dates []string, done bool, now time
 	}
 
 	return nil
+}
+
+// SetPicture gives a day another picture, or none when name is "". It returns the
+// name of the picture the day had, or "".
+func (s *Store) SetPicture(ctx context.Context, date, name string) (string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after commit
+
+	var old string
+
+	err = tx.QueryRowContext(ctx,
+		`SELECT coalesce(name, '') FROM days LEFT JOIN pictures USING (date) WHERE date = ?`, date).Scan(&old)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("%w: %s", ErrNoDay, date)
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("find picture of %s: %w", date, err)
+	}
+
+	if name == "" {
+		_, err = tx.ExecContext(ctx, `DELETE FROM pictures WHERE date = ?`, date)
+	} else {
+		_, err = tx.ExecContext(ctx, `INSERT INTO pictures (date, name) VALUES (?, ?)
+			ON CONFLICT (date) DO UPDATE SET name = excluded.name`, date, name)
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("set picture of %s: %w", date, err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("commit: %w", err)
+	}
+
+	return old, nil
 }
 
 func hash(token string) string {
