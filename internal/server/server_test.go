@@ -1,8 +1,11 @@
 package server_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -17,6 +20,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/starquake/temperatureblanket/internal/pictures"
 	"github.com/starquake/temperatureblanket/internal/server"
 	"github.com/starquake/temperatureblanket/internal/store"
 )
@@ -40,16 +44,21 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 
+	folder, err := pictures.Open(filepath.Join(t.TempDir(), "pictures"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	hash, _ := bcrypt.GenerateFromPassword([]byte("test wol"), bcrypt.MinCost)
 	now := time.Date(2027, 1, 3, 9, 0, 0, 0, time.UTC)
 	s := &server.Server{
-		Store: db, Year: 2027, Username: "Knitter", PasswordHash: hash,
+		Store: db, Pictures: folder, Year: 2027, Username: "Knitter", PasswordHash: hash,
 		Files: fstest.MapFS{"index.html": {Data: []byte("page")}},
 		Now:   func() time.Time { return now }, LastBackup: func() string { return "2027-01-03" },
 	}
 	srv := httptest.NewServer(s.Handler())
 
-	t.Cleanup(func() { srv.Close(); _ = db.Close() })
+	t.Cleanup(func() { srv.Close(); _ = folder.Close(); _ = db.Close() })
 
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -142,6 +151,83 @@ func TestTicking(t *testing.T) {
 	if code, _, _ := a.do("GET", "/api/state", "", ""); code != http.StatusUnauthorized {
 		t.Errorf("after logout: %d", code)
 	}
+}
+
+func TestPictures(t *testing.T) {
+	t.Parallel()
+
+	a := newApp(t)
+
+	const day = "/api/days/2027-01-02/picture"
+
+	var buffer bytes.Buffer
+	if err := jpeg.Encode(&buffer, image.NewRGBA(image.Rect(0, 0, 40, 30)), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	picture := buffer.String()
+
+	put := func(path, body string, want int, header ...string) string {
+		t.Helper()
+
+		code, body, _ := a.do("PUT", path, "image/jpeg", body, header...)
+		if code != want {
+			t.Errorf("PUT %s: %d %s, want %d", path, code, body, want)
+		}
+
+		var got struct {
+			Days []struct {
+				Picture string `json:"picture"`
+			} `json:"days"`
+		}
+		if code != http.StatusOK || json.Unmarshal([]byte(body), &got) != nil || len(got.Days) != 2 || got.Days[0].Picture != "" {
+			return ""
+		}
+
+		return "/api/pictures/" + got.Days[1].Picture
+	}
+
+	put(day, picture, http.StatusUnauthorized)
+
+	if got := a.login("knitter", "test wol"); got != "/" {
+		t.Fatalf("login went to %q", got)
+	}
+
+	put(day, "not a picture", http.StatusUnsupportedMediaType)
+	put(day, strings.Repeat("x", pictures.MaxBytes+1), http.StatusRequestEntityTooLarge)
+	put("/api/days/2027-01-03/picture", picture, http.StatusConflict)
+	put("/api/days/..%2Fx/picture", picture, http.StatusBadRequest)
+	put(day, picture, http.StatusForbidden, "Origin", "https://evil.example")
+
+	first := put(day, picture, http.StatusOK)
+	if code, body, h := a.do("GET", first+".jpg", "", ""); code != http.StatusOK || body != picture ||
+		h.Get("Content-Type") != "image/jpeg" || !strings.HasPrefix(h.Get("Cache-Control"), "private,") {
+		t.Errorf("first picture: %d, %d bytes, %v", code, len(body), h)
+	}
+
+	second := put(day, picture, http.StatusOK)
+	get := func(path string, want int) {
+		t.Helper()
+
+		if code, _, _ := a.do("GET", path, "", ""); code != want {
+			t.Errorf("GET %s: %d, want %d", path, code, want)
+		}
+	}
+
+	get(first+".jpg", http.StatusNotFound) // replaced
+	get(second+"-small.jpg", http.StatusOK)
+	get("/api/pictures/..%2Fdb.sqlite", http.StatusNotFound)
+
+	if code, body, _ := a.do("DELETE", day, "", ""); code != http.StatusOK || strings.Contains(body, "picture") {
+		t.Errorf("remove: %d %s", code, body)
+	}
+
+	get(second+".jpg", http.StatusNotFound)
+
+	third := put(day, picture, http.StatusOK)
+
+	a.do("POST", "/logout", "", "")
+	get(third+".jpg", http.StatusUnauthorized)
 }
 
 func TestLoginLimit(t *testing.T) {

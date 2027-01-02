@@ -1,9 +1,10 @@
 import { signal } from "@preact/signals";
 import { type ComponentChildren, render } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { cheer, daily, type Mood, today } from "./daily";
 import { type Day, daysBetween, type Group, groups, type State, type Yarn } from "./days";
 import { formatDay, formatMonth, formatTemp, type Language, language, setLanguage, t } from "./i18n";
+import { prepare } from "./picture";
 import { poses, Renata } from "./renata";
 import "./style.css";
 
@@ -16,12 +17,14 @@ const busy = signal(false);
 const undo = signal<string[]>([]);
 const cheered = signal(0); // rows ticked off since the page opened: Renata reacts to each
 let undoTimer: number | undefined;
+const sending = signal<string | undefined>(undefined); // the date whose picture is on its way
+const viewing = signal<string | undefined>(undefined); // the date whose picture is open
+const notice = signal<string | undefined>(undefined);
+let noticeTimer: number | undefined;
 
-async function call(path: string, body?: unknown): Promise<boolean> {
+async function call(path: string, init?: RequestInit): Promise<boolean> {
   try {
-    const res = await fetch(path, body === undefined
-      ? {}
-      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(path, init);
     if (res.status === 401) {
       loggedOut.value = true;
       return false;
@@ -41,14 +44,47 @@ const load = () => call("/api/state");
 async function tick(dates: string[], done: boolean): Promise<void> {
   if (busy.value) return;
   busy.value = true;
-  const ok = await call("/api/ticks", { dates, done });
+  const ok = await call("/api/ticks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dates, done }) });
   busy.value = false;
   if (!ok) return;
   clearTimeout(undoTimer);
+  notice.value = undefined;
   undo.value = done ? dates : [];
   if (done) cheered.value++;
   undoTimer = window.setTimeout(() => (undo.value = []), 6000);
 }
+
+// At the bottom of the screen, where it shows however far the list is scrolled.
+function tell(text: string): void {
+  clearTimeout(noticeTimer);
+  undo.value = [];
+  notice.value = text;
+  noticeTimer = window.setTimeout(() => (notice.value = undefined), 6000);
+}
+
+/** Sends a picture for a day, or removes the one it has. */
+async function setPicture(date: string, file?: File): Promise<boolean> {
+  if (busy.value) return false;
+  busy.value = true;
+  sending.value = date;
+  notice.value = undefined;
+  let problem: string | undefined;
+  try {
+    const body = file && await prepare(file).catch(() => undefined);
+    if (file && !body) problem = t().pictureUnreadable;
+    else if (!await call(`/api/days/${date}/picture`, body ? { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body } : { method: "DELETE" })) {
+      failed.value = false; // told here instead of at the top of the page
+      problem = t().failed;
+    }
+  } finally {
+    busy.value = false;
+    sending.value = undefined;
+  }
+  if (problem && !loggedOut.value) tell(problem);
+  return !problem;
+}
+
+const pictureUrl = (name: string, small = false): string => `/api/pictures/${name}${small ? "-small" : ""}.jpg`;
 
 const yarnOf = (s: State, band: number): Yarn => s.yarns[band]!;
 const totalDays = (s: State): number => daysBetween(s.start, s.end) + 1;
@@ -147,6 +183,60 @@ function Todo({ s }: { s: State }) {
   );
 }
 
+// Opens the photo library or the camera of a phone.
+function ChoosePicture({ date, label, class: name, children }: { date: string; label: string; class: string; children: ComponentChildren }) {
+  return (
+    <label class={`${name} ${sending.value === date ? "sending" : ""}`}>
+      <input class="hidden" type="file" accept="image/*" aria-label={label} disabled={busy.value} onChange={(e) => {
+        const input = e.currentTarget;
+        const file = input.files?.[0];
+        if (file) void setPicture(date, file).finally(() => (input.value = "")); // the same file can be tried again
+      }} />
+      {children}
+    </label>
+  );
+}
+
+const Camera = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 7.5h3.2L9 5h6l1.8 2.5H20A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z" />
+    <circle cx="12" cy="13.2" r="3.6" />
+  </svg>
+);
+
+/** The picture of a day, to open it, or a button to add one. */
+function DayPicture({ day }: { day: Day }) {
+  const date = formatDay(day.date, "long");
+  if (!day.picture) return <ChoosePicture date={day.date} label={t().addPicture(date)} class="photo"><Camera /></ChoosePicture>;
+  return (
+    <button class="photo" type="button" aria-label={t().openPicture(date)} onClick={() => (viewing.value = day.date)}>
+      <img src={pictureUrl(day.picture, true)} alt="" loading="lazy" />
+    </button>
+  );
+}
+
+function PictureView({ day }: { day: Day & { picture: string } }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const date = formatDay(day.date, "long");
+  useEffect(() => dialog.current!.showModal(), []);
+  const remove = () => {
+    if (confirm(t().removePictureSure)) void setPicture(day.date);
+  };
+  return (
+    <dialog ref={dialog} class="picture" aria-label={date} onClose={() => (viewing.value = undefined)}>
+      {/* Focus starts here, or it would on Remove. */}
+      <h2 tabIndex={-1} autofocus>{date}</h2>
+      <img key={day.picture} src={pictureUrl(day.picture)} alt={t().pictureOf(date)} />
+      {notice.value && <p class="error" role="alert">{notice.value}</p>}
+      <div class="buttons">
+        <button type="button" disabled={busy.value} onClick={remove}>{t().removePicture}</button>
+        <ChoosePicture date={day.date} label={t().replacePicture} class="button">{t().replacePicture}</ChoosePicture>
+        <button class="primary" type="button" onClick={() => dialog.current!.close()}>{t().close}</button>
+      </div>
+    </dialog>
+  );
+}
+
 function Days({ s }: { s: State }) {
   const months = useMemo(() => {
     const out: { month: string; days: Day[] }[] = [];
@@ -179,6 +269,7 @@ function Days({ s }: { s: State }) {
                     void tick([day.date], want);
                   }} />
                 </label>
+                <DayPicture day={day} />
               </li>
             ))}
           </ul>
@@ -210,7 +301,8 @@ function Blanket({ s }: { s: State }) {
         {day ? (
           <>
             <Dot yarn={yarnOf(s, day.band)} />
-            <span><b>{formatDay(day.date, "long")}</b> · {formatTemp(day.temp)} · {yarnOf(s, day.band).name} · {day.done ? t().done : t().notDone}</span>
+            <span class="grow"><b>{formatDay(day.date, "long")}</b> · {formatTemp(day.temp)} · {yarnOf(s, day.band).name} · {day.done ? t().done : t().notDone}</span>
+            <DayPicture day={day} />
           </>
         ) : t().tapRow}
       </p>
@@ -272,8 +364,9 @@ function App() {
   if (loggedOut.value) return <Login />;
 
   const s = state.value;
+  const open = s?.days.find((d) => d.date === viewing.value);
   const tabButton = (name: Tab) => (
-    <button type="button" aria-current={tab === name ? "page" : undefined} onClick={() => { setTab(name); undo.value = []; scrollTo(0, 0); }}>{t()[name]}</button>
+    <button type="button" aria-current={tab === name ? "page" : undefined} onClick={() => { setTab(name); undo.value = []; notice.value = undefined; scrollTo(0, 0); }}>{t()[name]}</button>
   );
   return (
     <>
@@ -297,6 +390,8 @@ function App() {
           </>
         )}
       </main>
+      {open?.picture && <PictureView key={open.date} day={{ ...open, picture: open.picture }} />}
+      {notice.value && !open && <div class="toast notice" role="alert">{notice.value}</div>}
       {undo.value.length > 0 && (
         <div class="toast" role="status">
           <span>{t().ticked(undo.value.length)}</span>

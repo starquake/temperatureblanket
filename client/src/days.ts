@@ -10,6 +10,8 @@ export interface Day {
   temp: number;
   band: number;
   done: boolean;
+  /** At /api/pictures/<picture>.jpg, and -small.jpg for in a list. */
+  picture?: string;
 }
 
 export interface State {

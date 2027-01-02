@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/starquake/temperatureblanket/internal/blanket"
+	"github.com/starquake/temperatureblanket/internal/pictures"
 	"github.com/starquake/temperatureblanket/internal/store"
 )
 
@@ -32,6 +34,7 @@ const (
 // Server handles requests.
 type Server struct {
 	Store        *store.Store
+	Pictures     *pictures.Folder
 	Files        fs.FS
 	Year         int // of the blanket; see blanket.YearAt
 	Username     string
@@ -51,6 +54,8 @@ type day struct {
 	Temp float64 `json:"temp"`
 	Band int     `json:"band"`
 	Done bool    `json:"done"`
+	// Picture is at /api/pictures/<name>.jpg, and -small.jpg for in a list.
+	Picture string `json:"picture,omitempty"`
 }
 
 type state struct {
@@ -70,6 +75,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /api/state", s.private(s.getState))
 	mux.HandleFunc("POST /api/ticks", s.private(s.tick))
+	mux.HandleFunc("PUT /api/days/{date}/picture", s.private(s.addPicture))
+	mux.HandleFunc("DELETE /api/days/{date}/picture", s.private(s.removePicture))
+	mux.HandleFunc("GET /api/pictures/{file}", s.private(s.getPicture))
 	mux.Handle("GET /", s.static())
 
 	// Refuses state-changing requests that come from other sites.
@@ -80,7 +88,7 @@ func headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy",
-			"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+			"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Robots-Tag", "noindex")
@@ -254,7 +262,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) {
 
 	out := state{Start: start, End: end, Practice: year != s.Year, Yarns: blanket.Yarns, Days: make([]day, 0, len(stored)), LastBackup: s.LastBackup()}
 	for _, d := range stored {
-		out.Days = append(out.Days, day{d.Date, d.Temp, blanket.Band(d.Temp), d.Done})
+		out.Days = append(out.Days, day{d.Date, d.Temp, blanket.Band(d.Temp), d.Done, d.Picture})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -289,6 +297,98 @@ func (s *Server) tick(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.getState(w, r)
+}
+
+func (s *Server) addPicture(w http.ResponseWriter, r *http.Request) {
+	date := r.PathValue("date")
+	if _, err := time.Parse(blanket.DateFormat, date); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+
+		return
+	}
+
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, pictures.MaxBytes))
+	if err != nil {
+		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+			http.Error(w, "picture too large", http.StatusRequestEntityTooLarge)
+		} else {
+			http.Error(w, "bad request", http.StatusBadRequest)
+		}
+
+		return
+	}
+
+	name, err := s.Pictures.Save(date, data)
+	if errors.Is(err, pictures.ErrNotPicture) {
+		http.Error(w, "not a picture", http.StatusUnsupportedMediaType)
+
+		return
+	}
+
+	if err != nil {
+		fail(w, r, err)
+
+		return
+	}
+
+	if !s.setPicture(w, r, date, name) {
+		s.forget(r, name)
+	}
+}
+
+func (s *Server) removePicture(w http.ResponseWriter, r *http.Request) {
+	s.setPicture(w, r, r.PathValue("date"), "")
+}
+
+// setPicture answers with the new state, and tells whether the day was changed.
+func (s *Server) setPicture(w http.ResponseWriter, r *http.Request, date, name string) bool {
+	old, err := s.Store.SetPicture(r.Context(), date, name)
+	if errors.Is(err, store.ErrNoDay) {
+		http.Error(w, "day has no temperature yet", http.StatusConflict)
+
+		return false
+	}
+
+	if err != nil {
+		fail(w, r, err)
+
+		return false
+	}
+
+	if old != "" {
+		s.forget(r, old)
+	}
+
+	s.getState(w, r)
+
+	return true
+}
+
+// forget deletes a picture no day has any more. When that fails only some space
+// is lost, so the request goes on.
+func (s *Server) forget(r *http.Request, name string) {
+	if err := s.Pictures.Remove(name); err != nil {
+		slog.ErrorContext(r.Context(), "picture not deleted", "name", name, "error", err)
+	}
+}
+
+func (s *Server) getPicture(w http.ResponseWriter, r *http.Request) {
+	file := r.PathValue("file")
+	if !pictures.IsFile(file) {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	if _, err := fs.Stat(s.Pictures.FS(), file); err != nil {
+		http.NotFound(w, r)
+
+		return
+	}
+
+	// Another picture has another name.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFileFS(w, r, s.Pictures.FS(), file)
 }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
